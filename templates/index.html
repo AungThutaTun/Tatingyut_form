@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Ticket Registration</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f4f6f9; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; }
+        .form-container { background: white; padding: 30px; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); width: 100%; max-width: 400px; position: relative; }
+        .lang-selector { position: absolute; top: 15px; right: 15px; }
+        .lang-selector select { width: auto; padding: 5px; font-size: 12px; }
+        .event-header { text-align: center; margin-bottom: 25px; background: #1e3c72; color: white; padding: 15px; border-radius: 8px; }
+        .event-header h2 { margin: 0; font-size: 18px; font-weight: bold; }
+        .event-header p { margin: 5px 0 0 0; font-size: 13px; opacity: 0.9; }
+        label { font-weight: bold; display: block; margin-top: 15px; color: #555; }
+        input, select { width: 100%; padding: 10px; margin-top: 5px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 5px; text-transform: uppercase; }
+        button { width: 100%; padding: 12px; background: #007bff; border: none; color: white; font-size: 16px; border-radius: 5px; margin-top: 25px; cursor: pointer; font-weight: bold; }
+        button:hover { background: #0056b3; }
+        button:disabled { background: #cccccc; cursor: not-allowed; }
+        .warning-msg { color: #dc3545; font-size: 12px; margin-top: 4px; font-weight: 500; display: none; }
+        .input-error { border: 1px solid #dc3545 !important; background-color: #fff8f8; }
+    </style>
+</head>
+<body>
+
+<div class="form-container">
+    <div class="lang-selector">
+        <select id="langSelect" onchange="changeLanguage()">
+            <option value="mm">မြန်မာ</option>
+            <option value="ko">한국어</option>
+            <option value="en">English</option>
+        </select>
+    </div>
+
+    <div class="event-header">
+        <h2 id="evt_title">ပျော်ရွှင်ဆင်နွှဲ သီတင်းကျွတ်ပွဲ</h2>
+        <p id="evt_date">🗓️ ပွဲနေ့ရက်စွဲ: အောက်တိုဘာလ ၂၅ ရက်၊ ၂၀၂၆</p>
+    </div>
+    
+    <form action="/payment" method="POST">
+        <input type="hidden" name="lang" id="currentLang" value="mm">
+
+        <label id="lbl_name">နာမည် (Name)</label>
+        <input type="text" name="name" id="nameInput" required oninput="checkEnglish('nameInput', 'nameWarning')">
+        <div id="nameWarning" class="warning-msg">⚠️ အင်္ဂလိပ်စာလုံး (English) ဖြင့်သာ ရေးပေးပါဗျာ။</div>
+
+        <label id="lbl_phone">ဖုန်းနံပါတ် (Phone Number)</label>
+        <input type="tel" name="phone" id="phoneInput" style="text-transform: none;" required oninput="checkPhone()">
+        <div id="phoneWarning" class="warning-msg">⚠️ မှန်ကန်သော ဖုန်းနံပါတ် (ဂဏန်းများသာ) ရိုက်ထည့်ပေးပါဗျာ။</div>
+
+        <label id="lbl_uni">ကျောင်းနာမည် (University)</label>
+        <input type="text" name="university" id="uniInput" required oninput="checkEnglish('uniInput', 'uniWarning')">
+        <div id="uniWarning" class="warning-msg">⚠️ အင်္ဂလိပ်စာလုံး (English) ဖြင့်သာ ရေးပေးပါဗျာ။</div>
+
+        <label id="lbl_ticket">လက်မှတ်အမျိုးအစား (Ticket Type)</label>
+        <select name="ticket_type" id="ticket_type" style="text-transform: none;">
+            <option value="Standard - 15,000 KRW">Standard - 15,000 KRW</option>
+            <option value="VIP - 30,000 KRW">VIP - 30,000 KRW</option>
+        </select>
+
+        <button type="submit" id="btn_next">ရှေ့ဆက်သွားရန် (Next)</button>
+    </form>
+</div>
+
+<script>
+    const translations = {
+        mm: {
+            title: "ပျော်ရွှင်ဆင်နွှဲ သီတင်းကျွတ်ပွဲ",
+            date: "🗓️ ပွဲနေ့ရက်စွဲ: အောက်တိုဘာလ ၂၅ ရက်၊ ၂၀၂၆",
+            name: "နာမည် (Name)",
+            phone: "ဖုန်းနံပါတ် (Phone Number)",
+            uni: "ကျောင်းနာမည် (University)",
+            ticket: "လက်မှတ်အမျိုးအစား (Ticket Type)",
+            btn: "ရှေ့ဆက်သွားရန် (Next)",
+            std: "Standard - 15,000 KRW",
+            vip: "VIP - 30,000 KRW",
+            warn_en: "⚠️ အင်္ဂလိပ်စာလုံး (English) ဖြင့်သာ ရေးပေးပါဗျာ။",
+            warn_ph: "⚠️ မှန်ကန်သော ဖုန်းနံပါတ် (ဂဏန်းများသာ) ရိုက်ထည့်ပေးပါဗျာ။"
+        },
+        ko: {
+            title: "즐거운 띠တင်းကျွတ် 축제",
+            date: "🗓️ 행사 날짜: 2026년 10월 25일",
+            name: "이름 (Name)",
+            phone: "전화번호 (Phone Number)",
+            uni: "대학교 (University)",
+            ticket: "티켓 종류 (Ticket Type)",
+            btn: "다음 단계로 (Next)",
+            std: "일반 티켓 (Standard) - 15,000 KRW",
+            vip: "VIP 티켓 - 30,000 KRW",
+            warn_en: "⚠️ 영문(English)으로만 입력해 주세요.",
+            warn_ph: "⚠️ 올바른 전화번호(숫자만)를 입력해 주세요."
+        },
+        en: {
+            title: "Thadingyut Festival Celebration",
+            date: "🗓️ Event Date: October 25, 2026",
+            name: "Full Name",
+            phone: "Phone Number",
+            uni: "University Name",
+            ticket: "Ticket Type",
+            btn: "Proceed to Next Step",
+            std: "Standard - 15,000 KRW",
+            vip: "VIP - 30,000 KRW",
+            warn_en: "⚠️ Please use English alphabets only!",
+            warn_ph: "⚠️ Please enter a valid phone number (Digits only)."
+        }
+    };
+
+    function checkEnglish(inputId, warningId) {
+        const inputField = document.getElementById(inputId);
+        const warningDiv = document.getElementById(warningId);
+        const currentLang = document.getElementById("currentLang").value;
+        const englishRegex = /^[a-zA-Z0-9\s]*$/;
+
+        if (!englishRegex.test(inputField.value)) {
+            warningDiv.innerText = translations[currentLang].warn_en;
+            warningDiv.style.display = "block";
+            inputField.classList.add("input-error");
+        } else {
+            warningDiv.style.display = "none";
+            inputField.classList.remove("input-error");
+        }
+        validateForm();
+    }
+
+    function checkPhone() {
+        const inputField = document.getElementById('phoneInput');
+        const warningDiv = document.getElementById('phoneWarning');
+        const currentLang = document.getElementById("currentLang").value;
+        const phoneRegex = /^[0-9\-+]*$/;
+
+        if (!phoneRegex.test(inputField.value) || inputField.value.length < 7) {
+            warningDiv.innerText = translations[currentLang].warn_ph;
+            warningDiv.style.display = "block";
+            inputField.classList.add("input-error");
+        } else {
+            warningDiv.style.display = "none";
+            inputField.classList.remove("input-error");
+        }
+        validateForm();
+    }
+
+    function validateForm() {
+        const englishRegex = /^[a-zA-Z0-9\s]*$/;
+        const phoneRegex = /^[0-9\-+]*$/;
+        
+        const isNameValid = englishRegex.test(document.getElementById("nameInput").value) && document.getElementById("nameInput").value !== "";
+        const isUniValid = englishRegex.test(document.getElementById("uniInput").value) && document.getElementById("uniInput").value !== "";
+        const isPhoneValid = phoneRegex.test(document.getElementById("phoneInput").value) && document.getElementById("phoneInput").value.length >= 7;
+
+        document.getElementById("btn_next").disabled = !(isNameValid && isUniValid && isPhoneValid);
+    }
+
+    function changeLanguage() {
+        const selectedLang = document.getElementById("langSelect").value;
+        document.getElementById("currentLang").value = selectedLang;
+        
+        document.getElementById("evt_title").innerText = translations[selectedLang].title;
+        document.getElementById("evt_date").innerText = translations[selectedLang].date;
+        document.getElementById("lbl_name").innerText = translations[selectedLang].name;
+        document.getElementById("lbl_phone").innerText = translations[selectedLang].phone;
+        document.getElementById("lbl_uni").innerText = translations[selectedLang].uni;
+        document.getElementById("lbl_ticket").innerText = translations[selectedLang].ticket;
+        document.getElementById("btn_next").innerText = translations[selectedLang].btn;
+
+        const selectBox = document.getElementById("ticket_type");
+        selectBox.options[0].text = translations[selectedLang].std;
+        selectBox.options[1].text = translations[selectedLang].vip;
+
+        checkEnglish('nameInput', 'nameWarning');
+        checkEnglish('uniInput', 'uniWarning');
+        checkPhone();
+    }
+</script>
+
+</body>
+</html>

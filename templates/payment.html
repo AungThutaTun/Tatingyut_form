@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Payment Verification</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f4f6f9; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .payment-container { background: white; padding: 30px; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); width: 380px; text-align: center; }
+        .bank-info { background: #e9ecef; padding: 15px; border-radius: 8px; text-align: left; margin: 20px 0; border-left: 5px solid #28a745; font-size: 15px; line-height: 1.6; }
+        .bank-info strong { color: #1e3c72; }
+        input[type="file"] { margin: 15px 0; width: 100%; } /* 💡 ဖိုင်ရွေးတဲ့ Box ပုံစံမပျက်အောင် ညှိထားပါသည် */
+        button { width: 100%; padding: 12px; background: #28a745; border: none; color: white; font-size: 16px; border-radius: 5px; margin-top: 15px; cursor: pointer; font-weight: bold; }
+        button:hover { background: #218838; }
+    </style>
+</head>
+<body>
+
+<div class="payment-container">
+    <h2 id="pay_title">ငွေလွှဲရန် လမ်းညွှန်ချက်</h2>
+    <p id="pay_sub">အောက်ပါ ကိုရီးယား ဘဏ်အကောင့်သို့ ငွေလွှဲပေးပါဗျာ။</p>
+    
+    <div class="bank-info">
+        <strong>Bank Account:</strong> 48460204309077 (국민은행 - KB Bank)<br>
+        <span id="price_label"><strong>Ticket Price:</strong></span> <span id="ticket_price_display">{{ ticket_type }}</span>
+    </div>
+
+    <form action="/generate_ticket" method="POST" enctype="multipart/form-data">
+        <!-- 💡 နေရာမှန်ကန်သွားသော Hidden Inputs များ ဖြစ်ကြပါသည် -->
+        <input type="hidden" name="name" value="{{ name }}">
+        <input type="hidden" name="university" value="{{ university }}">
+        <input type="hidden" name="ticket_type" value="{{ ticket_type }}">
+        <input type="hidden" name="phone" value="{{ phone }}">
+
+        <label id="lbl_upload" style="font-weight: bold; display: block; text-align: left; margin-top: 10px;">ငွေလွှဲပြီးကြောင်း Screenshot တင်ပါ:</label>
+        <input type="file" name="screenshot" accept="image/*" required>
+
+        <button type="submit" id="btn_submit">လက်မှတ်ရယူရန် (Get Ticket)</button>
+    </form>
+</div>
+
+<script>
+    const userLang = "{{ lang }}";
+    const ticketType = "{{ ticket_type }}";
+    
+    const textData = {
+        mm: {
+            title: "ငွေလွှဲရန် လမ်းညွှန်ချက်",
+            sub: "အောက်ပါ ကိုရီးယား ဘဏ်အကောင့်သို့ ငွေလွှဲပေးပါဗျာ။",
+            upload: "ငွေလွှဲပြီးကြောင်း Screenshot (သို့) ပြေစာတင်ပါ:",
+            btn: "လက်မှတ်ရယူရန် (Get Ticket)",
+            price: "ကျသင့်ငွေ:"
+        },
+        ko: {
+            title: "송금 안내 사항",
+            sub: "아래 한국 은행 계좌로 송금해 주시기 바랍니다.",
+            upload: "송금 완료 캡처화면(영수증)을 첨부해 주세요:",
+            btn: "티켓 발급받기 (Get Ticket)",
+            price: "결제 금액:"
+        },
+        en: {
+            title: "Payment Instructions",
+            sub: "Please transfer the amount to the following Korean Bank Account.",
+            upload: "Upload Payment Screenshot:",
+            btn: "Generate Ticket",
+            price: "Amount to Pay:"
+        }
+    };
+
+    // 💡 လက်မှတ် အမျိုးအစားအလိုက် ကျသင့်မည့် ဝမ် (Won) ပမာဏကို ဘာသာစကားအလိုက် ပြောင်းလဲပေးမည့် စနစ်
+    // (မှတ်ချက် - သင့်ပွဲ၏ တကယ့်ဈေးနှုန်း ဝမ် ပမာဏအတိုင်း အောက်တွင် ပြင်ဆင်နိုင်ပါတယ်ဗျာ)
+    const priceDetails = {
+        mm: { "Early Bird": "၅,၀၀၀ ဝမ်", "Normal": "၁၀,၀၀၀ ဝမ်" },
+        ko: { "Early Bird": "5,000 원", "Normal": "10,000 원" },
+        en: { "Early Bird": "5,000 Won", "Normal": "10,000 Won" }
+    };
+
+    // ဘာသာစကားအလိုက် စာသားများ အစားထိုးခြင်း
+    document.getElementById("pay_title").innerText = textData[userLang].title;
+    document.getElementById("pay_sub").innerText = textData[userLang].sub;
+    document.getElementById("lbl_upload").innerText = textData[userLang].upload;
+    document.getElementById("btn_submit").innerText = textData[userLang].btn;
+    document.getElementById("price_label").innerHTML = `<strong>${textData[userLang].price}</strong>`;
+    
+    // ဈေးနှုန်းကို သက်ဆိုင်ရာ အမျိုးအစားအလိုက် တွဲဖက်ပြသခြင်း
+    if (priceDetails[userLang] && priceDetails[userLang][ticketType]) {
+        document.getElementById("ticket_price_display").innerText = `${ticketType} (${priceDetails[userLang][ticketType]})`;
+    } else {
+        document.getElementById("ticket_price_display").innerText = ticketType;
+    }
+</script>
+
+</body>
+</html>
