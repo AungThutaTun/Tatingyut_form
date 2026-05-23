@@ -1,168 +1,156 @@
 import os
 import sqlite3
-from flask import Flask, request, render_template, url_for, render_template_string
-from payment_processor import init_db, process_ticket_payment
+from flask import Flask, request, render_template, url_for, render_template_string, redirect, send_from_directory
+from payment_processor import init_db, save_pending_ticket, approve_ticket_logic
 
 app = Flask(__name__)
 
-# လိုအပ်သော ဖိုင်တွဲများနှင့် Database ကို စတင်ခြင်း
-os.makedirs('uploads', exist_ok=True)
+# 💡 PythonAnywhere အတွက် လမ်းကြောင်းကို အသေ သတ်မှတ်ပေးခြင်း
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+UPLOAD_FOLDER = os.path.join(BASE_DIR, 'uploads')
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+
+# ဒေတာဘေ့စ်ကို လမ်းကြောင်းအပြည့်အစုံဖြင့် စတင်ခြင်း
 init_db()
+
+@app.route('/uploads/<filename>')
+def uploaded_file(filename):
+    return send_from_directory(UPLOAD_FOLDER, filename)
 
 @app.route('/')
 def index():
-    # ပထမဆုံး အချက်အလက်ဖြည့်သည့် စာမျက်နှာကို ပြသခြင်း
     return render_template('index.html')
 
 @app.route('/payment', methods=['POST'])
 def payment():
-    """ 
-    ပထမ Form မှ ဒေတာများကို ယူပြီး ဘာသာစကားအလိုက် 
-    ဒုတိယ ငွေလွှဲစာမျက်နှာ (payment.html) သို့ လက်ဆင့်ကမ်း ပို့ပေးခြင်း
-    """
-    user_lang = request.form.get('lang', 'mm')  # default 'mm'
-    name = request.form.get('name')
-    phone = request.form.get('phone')
-    university = request.form.get('university')
-    ticket_type = request.form.get('ticket_type')
-    
-    # ဒုတိယ HTML ဖိုင် (payment.html) ထဲသို့ Jinja2 Variables များ ထည့်ပေးခြင်း
+    user_lang = request.form.get('lang', 'mm')
     return render_template(
         'payment.html', 
         lang=user_lang, 
-        name=name, 
-        phone=phone, 
-        university=university, 
-        ticket_type=ticket_type
+        name=request.form.get('name'), 
+        phone=request.form.get('phone'), 
+        university=request.form.get('university'), 
+        ticket_type=request.form.get('ticket_type')
     )
 
 @app.route('/generate_ticket', methods=['POST'])
 def generate_ticket():
-    """ 
-    ဒုတိယ Form မှ ပို့လိုက်သော Screenshot ပုံနှင့် အချက်အလက်များကို 
-    OCR စစ်ဆေးပြီး QR Code လက်မှတ် ထုတ်ပေးခြင်း
-    """
-    # Hidden Inputs များထံမှ ဒေတာကို ပြန်ယူခြင်း
     user_data = {
         'name': request.form.get('name'),
         'university': request.form.get('university'),
         'ticket_type': request.form.get('ticket_type'),
-        # payment.html ထံမှ ပါလာသော ဖုန်းနံပါတ်ကို သိမ်းဆည်းခြင်း
         'phone': request.form.get('phone', 'UNKNOWN')  
     }
     
-    # HTML ရှိ name="screenshot" အတိုင်း ဖိုင်ကို ဖတ်ခြင်း
     screenshot_file = request.files.get('screenshot')
-    
     if not screenshot_file or screenshot_file.filename == '':
         return "ငွေလွှဲပြီးကြောင်း Screenshot တင်ရန် လိုအပ်ပါသည်ဗျာ။ <a href='/'>ပြန်သွားရန်</a>"
     
-    # ပုံဖိုင်ကို uploads/ ထဲသို့ သိမ်းဆည်းခြင်း
-    file_path = os.path.join('uploads', screenshot_file.filename)
-    screenshot_file.save(file_path)
+    # 💡 စက်ထဲသိမ်းမည့် absolute path နှင့် database ထဲထည့်မည့် relative path ကို ခွဲခြားခြင်း
+    filename = f"{user_data['name']}_{screenshot_file.filename}"
+    full_upload_path = os.path.join(UPLOAD_FOLDER, filename)
+    screenshot_file.save(full_upload_path)
     
-    # Engine သို့ပို့၍ စစ်ဆေးခိုင်းခြင်း
-    result = process_ticket_payment(user_data, file_path)
+    # DB ထဲသို့ လမ်းကြောင်းအမှန် ထည့်ရန်
+    db_screenshot_path = f"uploads/{filename}"
     
-    if result["status"] == "success":
-        qr_url = url_for('static', filename=f"qrcodes/{os.path.basename(result['qr_code_path'])}")
-        return f"""
-            <div style="text-align: center; margin-top: 50px; font-family: 'Segoe UI', sans-serif; max-width: 400px; margin-left: auto; margin-right: auto; padding: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); border-radius: 10px;">
-                <h2 style="color: #28a745;">{result['message']}</h2>
-                <p><strong>Name:</strong> {user_data['name']}</p>
-                <p><strong>Ticket Type:</strong> {user_data['ticket_type']}</p>
-                <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">
-                <p style="font-size: 14px; color: #555;">ဤ QR Code ကို ဖုန်းထဲတွင် သိမ်းဆည်းထားပြီး ပွဲဝင်ပေါက်တွင် ပြသပေးပါရန်။</p>
-                <img src="{qr_url}" alt="Ticket QR Code" style="border: 1px solid #ccc; padding: 10px; width: 220px; border-radius: 5px;"/>
-                <br/><br/>
-                <a href="/" style="display: inline-block; padding: 10px 20px; background: #007bff; color: white; text-decoration: none; border-radius: 5px; font-weight: bold;">စာမျက်နှာအစသို့ ပြန်သွားရန်</a>
+    result = save_pending_ticket(user_data, db_screenshot_path)
+    
+    return f"""
+        <div style="text-align: center; margin-top: 50px; font-family: 'Segoe UI', sans-serif; max-width: 450px; margin-left: auto; margin-right: auto; padding: 30px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); border-radius: 10px; background: white;">
+            <h2 style="color: #ffc107;">⏱️ တင်သွင်းမှု အောင်မြင်ပါသည်</h2>
+            <p style="text-align: left; line-height: 1.6; color: #555;">{result['message']}</p>
+            <div style="background: #f8f9fa; padding: 15px; border-radius: 5px; text-align: left; margin: 20px 0; border-left: 5px solid #ffc107;">
+                <strong>Name:</strong> {user_data['name']}<br>
+                <strong>Ticket Type:</strong> {user_data['ticket_type']}<br>
+                <strong>Phone:</strong> {user_data['phone']}
             </div>
-        """
-    else:
-        return f"""
-            <div style="text-align: center; margin-top: 50px; font-family: 'Segoe UI', sans-serif; max-width: 400px; margin-left: auto; margin-right: auto; padding: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); border-radius: 10px;">
-                <h2 style="color: #dc3545;">စစ်ဆေးမှု မအောင်မြင်ပါ</h2>
-                <p style="color: #666;">{result['message']}</p>
-                <br/>
-                <a href="/" style="display: inline-block; padding: 10px 20px; background: #6c757d; color: white; text-decoration: none; border-radius: 5px; font-weight: bold;">ပထမစာမျက်နှာမှ ပြန်လည်ကြိုးစားရန်</a>
-            </div>
-        """
+            <p style="font-size: 13px; color: #777;">Admin မှ စစ်ဆေးအတည်ပြုပြီးပါက လက်မှတ်အဖြစ် ပြောင်းလဲသွားမည် ဖြစ်သည်။</p>
+            <a href="/" style="display: inline-block; padding: 10px 20px; background: #007bff; color: white; text-decoration: none; border-radius: 5px; font-weight: bold;">စာမျက်နှာအစသို့ ပြန်သွားရန်</a>
+        </div>
+    """
 
-# ==========================================
-# 🎟️ BACKUP PLAN: ADMIN SEARCH SYSTEM ROUTE
-# ==========================================
-@app.route('/admin/search', methods=['GET', 'POST'])
-def admin_search():
-    """
-    ပွဲနေ့တွင် QR Code ပျောက်ဆုံးသွားသော ကျောင်းသားများကို 
-    နာမည် သို့မဟုတ် ဖုန်းနံပါတ်ဖြင့် ရိုက်နှိပ်ရှာဖွေပေးနိုင်မည့် စနစ်
-    """
-    results = []
-    search_query = ""
+@app.route('/admin/dashboard', methods=['GET', 'POST'])
+def admin_dashboard():
+    db_path = os.path.join(BASE_DIR, 'ticket_system.db')
+    conn = sqlite3.connect(db_path)
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, name, university, ticket_type, phone, screenshot_path, status, qr_code_path FROM tickets ORDER BY id DESC")
+    all_tickets = cursor.fetchall()
+    conn.close()
     
-    if request.method == 'POST':
-        search_query = request.form.get('query', '').strip()
-        if search_query:
-            conn = sqlite3.connect('ticket_system.db')
-            cursor = conn.cursor()
-            # နာမည် သို့မဟုတ် ဖုန်းနံပါတ်တွင် ရိုက်ထည့်လိုက်သောစာသား ပါဝင်ရုံဖြင့် ရှာပေးမည်
-            cursor.execute("""
-                SELECT name, university, ticket_type, transaction_id, status 
-                FROM tickets 
-                WHERE name LIKE ? OR phone LIKE ?
-            """, (f"%{search_query}%", f"%{search_query}%"))
-            results = cursor.fetchall()
-            conn.close()
-
-    # Staff များ သုံးရလွယ်ကူစေမည့် ရိုးရှင်းသေသပ်သော Admin UI ဒီဇိုင်း
     return render_template_string("""
         <!DOCTYPE html>
         <html>
         <head>
-            <title>Admin Ticket Finder</title>
+            <title>Admin Approval Dashboard</title>
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
             <style>
-                body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #f4f6f9; margin: 0; padding: 20px; display: flex; justify-content: center; }
-                .admin-container { background: white; padding: 25px; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); width: 100%; max-width: 500px; }
-                h2 { color: #1e3c72; margin-top: 0; border-bottom: 2px solid #1e3c72; padding-bottom: 10px; }
-                .search-box { display: flex; gap: 10px; margin-bottom: 20px; }
-                input[type="text"] { flex: 1; padding: 12px; border: 1px solid #ccc; border-radius: 5px; font-size: 15px; }
-                button { padding: 12px 20px; background: #007bff; color: white; border: none; border-radius: 5px; font-weight: bold; cursor: pointer; font-size: 15px; }
-                button:hover { background: #0056b3; }
-                .ticket-card { background: #f8f9fa; padding: 15px; margin-bottom: 12px; border-left: 5px solid #28a745; border-radius: 5px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
-                .ticket-card p { margin: 5px 0; font-size: 14px; color: #333; }
-                .status-badge { background: #28a745; color: white; padding: 2px 8px; border-radius: 3px; font-size: 12px; font-weight: bold; }
-                .no-result { color: #dc3545; font-weight: bold; text-align: center; margin-top: 20px; }
+                body { font-family: 'Segoe UI', sans-serif; background: #f4f6f9; margin: 0; padding: 20px; }
+                .container { max-width: 1000px; margin: 0 auto; background: white; padding: 25px; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+                h2 { color: #1e3c72; border-bottom: 2px solid #1e3c72; padding-bottom: 10px; }
+                table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+                th, td { padding: 12px; border: 1px solid #ddd; text-align: left; font-size: 14px; }
+                th { background-color: #1e3c72; color: white; }
+                tr:nth-child(even) { background-color: #f9f9f9; }
+                .badge-pending { background: #ffc107; color: black; padding: 4px 8px; border-radius: 3px; font-weight: bold; }
+                .badge-approved { background: #28a745; color: white; padding: 4px 8px; border-radius: 3px; font-weight: bold; }
+                .btn-view { background: #17a2b8; color: white; padding: 6px 10px; border: none; border-radius: 4px; text-decoration: none; font-size: 12px; }
+                .btn-approve { background: #28a745; color: white; padding: 6px 12px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; }
+                input[type="text"] { padding: 6px; border: 1px solid #ccc; border-radius: 4px; width: 120px; }
             </style>
         </head>
         <body>
-            <div class="admin-container">
-                <h2>🎟️ Staff Ticket Finder Dashboard</h2>
-                <p style="font-size: 13px; color: #666; margin-bottom: 20px;">ကျောင်းသား QR ပျောက်ကွယ်ပါက ၎င်းတို့၏ နာမည် သို့မဟုတ် ဖုန်းနံပါတ်ဖြင့် ရှာဖွေပါ၊</p>
-                
-                <form method="POST" class="search-box">
-                    <input type="text" name="query" value="{{ query }}" placeholder="နာမည် သို့မဟုတ် ဖုန်းနံပါတ် ရိုက်ထည့်ပါ..." required autofocus>
-                    <button type="submit">ရှာဖွေမည်</button>
-                </form>
-
-                {% if results %}
-                    <h4 style="color: #555;">ရှာဖွေတွေ့ရှိမှု ရလဒ်များ ({{ results|length }} ခု):</h4>
-                    {% for row in results %}
-                        <div class="ticket-card">
-                            <p><strong>အမည် (Name):</strong> <span style="font-size: 16px; color: #1e3c72;">{{ row[0] }}</span></p>
-                            <p><strong>ကျောင်း (University):</strong> {{ row[1] }}</p>
-                            <p><strong>လက်မှတ် (Ticket):</strong> {{ row[2] }}</p>
-                            <p><strong>ငွေလွှဲအမှတ် (TX ID):</strong> <code>{{ row[3] }}</code></p>
-                            <p><strong>အခြေအနေ (Status):</strong> <span class="status-badge">{{ row[4] }}</span></p>
-                        </div>
+            <div class="container">
+                <h2>🎟️ Admin Manual Ticket Approval Dashboard</h2>
+                <table>
+                    <tr>
+                        <th>ID</th>
+                        <th>ကျောင်းသားအမည်</th>
+                        <th>ဖုန်းနံပါတ်</th>
+                        <th>လက်မှတ်</th>
+                        <th>ငွေလွှဲပြေစာပုံ</th>
+                        <th>အခြေအနေ</th>
+                        <th>လုပ်ဆောင်ချက် / QR</th>
+                    </tr>
+                    {% for row in tickets %}
+                    <tr>
+                        <td>{{ row[0] }}</td>
+                        <td><strong>{{ row[1] }}</strong><br><small style="color:#666;">{{ row[2] }}</small></td>
+                        <td>{{ row[3] }}</td>
+                        <td>{{ row[4] }}</td>
+                        <td><a href="/{{ row[5] }}" target="_blank" class="btn-view">📸 ပုံကြည့်ရန်</a></td>
+                        <td>
+                            {% if row[6] == 'Pending' %}
+                                <span class="badge-pending">Pending</span>
+                            {% else %}
+                                <span class="badge-approved">Approved ✅</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if row[6] == 'Pending' %}
+                            <form action="/admin/approve/{{ row[0] }}" method="POST" style="display:flex; gap:5px;">
+                                <input type="text" name="tx_id" placeholder="TX ID ရိုက်ပါ" required>
+                                <button type="submit" class="btn-approve">Approve</button>
+                            </form>
+                            {% else %}
+                                <a href="/static/qrcodes/qr_{{ row[0] }}.png" target="_blank" style="color:#28a745; font-weight:bold; text-decoration:none;">🔍 QR Code ကြည့်ရန်</a>
+                            {% endif %}
+                        </td>
+                    </tr>
                     {% endfor %}
-                {% elif query %}
-                    <p class="no-result">❌ "{{ query }}" ဖြင့် စာရင်းရှာမတွေ့ပါဗျာ။</p>
-                {% endif %}
+                </table>
             </div>
         </body>
         </html>
-    """, results=results, query=search_query)
+    """, tickets=all_tickets)
+
+@app.route('/admin/approve/<int:ticket_id>', methods=['POST'])
+def admin_approve(ticket_id):
+    tx_id = request.form.get('tx_id', '').strip()
+    if tx_id:
+        approve_ticket_logic(ticket_id, tx_id)
+    return redirect(url_for('admin_dashboard'))
 
 if __name__ == '__main__':
     app.run(debug=True, port=5000)
